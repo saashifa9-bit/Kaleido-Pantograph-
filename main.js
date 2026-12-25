@@ -23,6 +23,12 @@
   const completePeakNoiseEl = document.getElementById("completePeakNoise");
   const replayBtn = document.getElementById("replayBtn");
   const continueBtn = document.getElementById("continueBtn");
+  const levelBadgeEl = document.getElementById("levelBadge");
+  const timerPillEl = document.getElementById("timerPill");
+  const timerValueEl = document.getElementById("timerValue");
+  const levelBtn = document.getElementById("levelBtn");
+  const completeTitleEl = document.getElementById("completeTitle");
+  const completeSummaryEl = document.getElementById("completeSummary");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -163,13 +169,91 @@
     hoveredNodeIdx: -1,
     peakNoise: 0,
     levelComplete: false,
+    levelFailed: false,
+    level: 1,
+    timeLeft: 0,
+    targetsRemaining: 1,
+    secondaryBpIndex: -1,
   };
 
-  function showLevelComplete() {
+  function loadLevel(num) {
+    state.level = num;
+    hideLevelComplete();
+    state.levelFailed = false;
+    state.hits = 0;
+    state.peakNoise = 0;
+    state.noise = 0;
+    state.tutorialComplete = false;
+    state.connectedCount = 0;
+    state.customVertices = [];
+    clearWallDrawing();
+
+    if (hitsValueEl) {
+      hitsValueEl.textContent = "0";
+      hitsValueEl.style.color = "#e5c37a";
+    }
+
+    if (num === 2) {
+      config.symmetry = 8;
+      state.symmetryIndex = 2; // 8x
+      state.misalignedEnabled = true;
+      state.blueprintIndex = 1; // Star Crest
+      state.secondaryBpIndex = 2; // Crown Loop
+      state.targetsRemaining = 2;
+      state.timeLeft = 45;
+      state.patrollers = [
+        { t: -0.7, dir: 1, speed: 0.36, phase: 0, laneY: -28, colliding: false },
+        { t: 0.65, dir: -1, speed: 0.32, phase: Math.PI, laneY: 28, colliding: false },
+      ];
+      if (levelBadgeEl) levelBadgeEl.textContent = "Level 2 \u00b7 Split Lanes";
+      if (levelBtn) levelBtn.textContent = "Level 1";
+      if (timerPillEl) timerPillEl.style.display = "flex";
+      if (symmetryValueEl) symmetryValueEl.textContent = "8\u00d7";
+      if (misalignValueEl) misalignValueEl.textContent = "Misaligned";
+    } else {
+      config.symmetry = 6;
+      state.symmetryIndex = 1; // 6x
+      state.misalignedEnabled = false;
+      state.blueprintIndex = 0; // Lotus Arc
+      state.secondaryBpIndex = -1;
+      state.targetsRemaining = 1;
+      state.timeLeft = 0;
+      state.patrollers = [
+        { t: -0.65, dir: 1, speed: 0.18, phase: 0, laneY: 0, colliding: false },
+      ];
+      if (levelBadgeEl) levelBadgeEl.textContent = "Level 1 \u00b7 Tutorial";
+      if (levelBtn) levelBtn.textContent = "Level 2";
+      if (timerPillEl) timerPillEl.style.display = "none";
+      if (symmetryValueEl) symmetryValueEl.textContent = "6\u00d7";
+      if (misalignValueEl) misalignValueEl.textContent = "Aligned";
+    }
+
+    generateAxisOffsets();
+    renderRoseWindowCache();
+    updatePointsUI();
+  }
+
+  function showLevelComplete(failed = false) {
     if (state.levelComplete) return;
     state.levelComplete = true;
+    state.levelFailed = failed;
     state.isDrawing = false;
     state.spaceDrawing = false;
+    if (completeTitleEl) {
+      completeTitleEl.textContent = failed
+        ? "Time's Up!"
+        : `Level ${state.level} Complete!`;
+    }
+    if (completeSummaryEl) {
+      completeSummaryEl.textContent = failed
+        ? "The sentries locked the rose window before both blueprints were finished."
+        : state.level === 2
+          ? "Both split-lane blueprints have been etched onto the Giant Wall!"
+          : "You traced the required blueprint onto the Giant Wall.";
+    }
+    if (continueBtn) {
+      continueBtn.textContent = state.level === 1 ? "Start Level 2" : "Back to Level 1";
+    }
     if (completePatternEl) completePatternEl.textContent = getActiveBlueprint().name;
     if (completeHitsEl) completeHitsEl.textContent = String(state.hits);
     if (completePeakNoiseEl) completePeakNoiseEl.textContent = `${Math.round(state.peakNoise)}%`;
@@ -182,16 +266,7 @@
   }
 
   function replayLevel() {
-    hideLevelComplete();
-    state.hits = 0;
-    state.peakNoise = 0;
-    state.noise = 0;
-    state.tutorialComplete = false;
-    if (hitsValueEl) {
-      hitsValueEl.textContent = "0";
-      hitsValueEl.style.color = "#e5c37a";
-    }
-    clearWallDrawing();
+    loadLevel(state.level);
   }
 
   function updatePointsUI() {
@@ -600,6 +675,19 @@
       s.alert += (targetAlert - s.alert) * alertLerp;
     });
 
+    // Level 2 countdown timer
+    if (state.level === 2 && !state.levelComplete) {
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      if (timerValueEl) {
+        const secs = Math.ceil(state.timeLeft);
+        timerValueEl.textContent = `${secs}s`;
+        timerValueEl.style.color = secs <= 10 ? "#ff6b81" : "#e5c37a";
+      }
+      if (state.timeLeft <= 0) {
+        showLevelComplete(true);
+      }
+    }
+
     // Update patrolling sentries along the central walkway
     const speedBoost = 1 + targetAlert * 0.75;
     state.patrollers.forEach((p) => {
@@ -676,7 +764,7 @@
     const shardR = 11;
     state.patrollers.forEach((p) => {
       const px = p.t * halfSpan;
-      const py = 0;
+      const py = p.laneY || 0;
       const distBody = Math.hypot(sx - px, sy - py);
       const inBody = distBody <= 7.5 + shardR;
 
@@ -716,7 +804,16 @@
       if (state.connectedCount === bp.points.length) {
         state.tutorialComplete = true;
         stampBlueprintToGiantWall(bp);
-        showLevelComplete();
+        if (state.level === 2 && state.targetsRemaining > 1) {
+          // Advance to the second dual blueprint target in Level 2
+          state.targetsRemaining -= 1;
+          state.blueprintIndex = state.secondaryBpIndex;
+          state.secondaryBpIndex = -1;
+          state.connectedCount = 0;
+          updatePointsUI();
+        } else {
+          showLevelComplete(false);
+        }
       }
     }
   }
@@ -1305,14 +1402,26 @@
     ctx.save();
     ctx.translate(state.cx, state.cy);
 
-    // Central stone walkway band
-    ctx.fillStyle = "rgba(18, 19, 32, 0.42)";
-    ctx.beginPath();
-    ctx.roundRect(-halfSpan, -walkwayH / 2, halfSpan * 2, walkwayH, 13);
-    ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(229, 195, 122, 0.24)";
-    ctx.stroke();
+    // Central stone walkway band (split into dual lanes on Level 2)
+    if (state.level === 2) {
+      [-28, 28].forEach((ly) => {
+        ctx.fillStyle = "rgba(18, 19, 32, 0.44)";
+        ctx.beginPath();
+        ctx.roundRect(-halfSpan, ly - 11, halfSpan * 2, 22, 11);
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(255, 132, 138, 0.28)";
+        ctx.stroke();
+      });
+    } else {
+      ctx.fillStyle = "rgba(18, 19, 32, 0.42)";
+      ctx.beginPath();
+      ctx.roundRect(-halfSpan, -walkwayH / 2, halfSpan * 2, walkwayH, 13);
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(229, 195, 122, 0.24)";
+      ctx.stroke();
+    }
 
     // Subtle center paving dashes
     ctx.save();
@@ -1328,11 +1437,12 @@
     // Patrolling sentries with simple bobbing & stride animation
     state.patrollers.forEach((p) => {
       const px = p.t * halfSpan;
+      const py = p.laneY || 0;
       const bob = Math.abs(Math.sin(p.phase)) * -3;
       const stride = Math.sin(p.phase) * 4.5;
 
       ctx.save();
-      ctx.translate(px, bob);
+      ctx.translate(px, py + bob);
 
       // Sweeping lantern vision cone in facing direction
       const coneLen = 46;
@@ -1523,8 +1633,13 @@
 
   if (continueBtn) {
     continueBtn.addEventListener("click", () => {
-      hideLevelComplete();
-      setBlueprint(state.blueprintIndex + 1);
+      loadLevel(state.level === 1 ? 2 : 1);
+    });
+  }
+
+  if (levelBtn) {
+    levelBtn.addEventListener("click", () => {
+      loadLevel(state.level === 1 ? 2 : 1);
     });
   }
 

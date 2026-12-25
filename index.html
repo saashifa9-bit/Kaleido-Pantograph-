@@ -11,7 +11,7 @@
     <header class="hud-top">
       <div class="brand">
         <h1 class="title">Kaleido Pantograph</h1>
-        <span class="badge">Level 1 &middot; Tutorial</span>
+        <span class="badge" id="levelBadge">Level 1 &middot; Tutorial</span>
       </div>
       <div class="stats" aria-label="Game status">
         <button class="btn-pill" id="symmetryBtn" type="button" title="Cycle symmetry axes (R)">
@@ -35,6 +35,13 @@
           <span class="stat-label">Hits</span>
           <span class="stat-value" id="hitsValue">0</span>
         </div>
+        <div class="stat-pill" id="timerPill" style="display:none;">
+          <span class="stat-label">Time</span>
+          <span class="stat-value" id="timerValue">45s</span>
+        </div>
+        <button class="btn-pill" id="levelBtn" type="button" title="Switch level (L)">
+          Level 2
+        </button>
         <button class="btn-pill" id="scaleBtn" type="button" title="Adjust pantograph scale ([ / ])">
           Scale: <span id="scaleValue">2.0&times;</span>
         </button>
@@ -69,8 +76,8 @@
             </div>
           </div>
           <div class="overlay-actions">
-            <button class="btn-primary" id="replayBtn" type="button">Replay Level 1</button>
-            <button class="btn-pill" id="continueBtn" type="button">Next Pattern</button>
+            <button class="btn-primary" id="replayBtn" type="button">Replay</button>
+            <button class="btn-pill" id="continueBtn" type="button">Next Level</button>
           </div>
         </div>
       </div>
