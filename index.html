@@ -49,6 +49,31 @@
 
     <main class="stage">
       <canvas id="gameCanvas"></canvas>
+      <div class="overlay hidden" id="completeOverlay" role="dialog" aria-labelledby="completeTitle">
+        <div class="overlay-card">
+          <div class="overlay-eyebrow">Stained Glass Restored</div>
+          <h2 class="overlay-title" id="completeTitle">Level 1 Complete!</h2>
+          <p class="overlay-sub" id="completeSummary">You traced the required blueprint onto the Giant Wall.</p>
+          <div class="overlay-stats">
+            <div class="overlay-stat">
+              <span class="stat-label">Pattern</span>
+              <span class="stat-value" id="completePattern">Lotus Arc</span>
+            </div>
+            <div class="overlay-stat">
+              <span class="stat-label">Hits</span>
+              <span class="stat-value" id="completeHits">0</span>
+            </div>
+            <div class="overlay-stat">
+              <span class="stat-label">Peak Noise</span>
+              <span class="stat-value" id="completePeakNoise">0%</span>
+            </div>
+          </div>
+          <div class="overlay-actions">
+            <button class="btn-primary" id="replayBtn" type="button">Replay Level 1</button>
+            <button class="btn-pill" id="continueBtn" type="button">Next Pattern</button>
+          </div>
+        </div>
+      </div>
     </main>
 
     <footer class="hud-bottom">

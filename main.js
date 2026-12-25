@@ -17,6 +17,12 @@
   const pointsValueEl = document.getElementById("pointsValue");
   const noiseValueEl = document.getElementById("noiseValue");
   const hitsValueEl = document.getElementById("hitsValue");
+  const completeOverlay = document.getElementById("completeOverlay");
+  const completePatternEl = document.getElementById("completePattern");
+  const completeHitsEl = document.getElementById("completeHits");
+  const completePeakNoiseEl = document.getElementById("completePeakNoise");
+  const replayBtn = document.getElementById("replayBtn");
+  const continueBtn = document.getElementById("continueBtn");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -155,7 +161,38 @@
     hitCooldown: 0,
     hitFlash: 0,
     hoveredNodeIdx: -1,
+    peakNoise: 0,
+    levelComplete: false,
   };
+
+  function showLevelComplete() {
+    if (state.levelComplete) return;
+    state.levelComplete = true;
+    state.isDrawing = false;
+    state.spaceDrawing = false;
+    if (completePatternEl) completePatternEl.textContent = getActiveBlueprint().name;
+    if (completeHitsEl) completeHitsEl.textContent = String(state.hits);
+    if (completePeakNoiseEl) completePeakNoiseEl.textContent = `${Math.round(state.peakNoise)}%`;
+    if (completeOverlay) completeOverlay.classList.remove("hidden");
+  }
+
+  function hideLevelComplete() {
+    state.levelComplete = false;
+    if (completeOverlay) completeOverlay.classList.add("hidden");
+  }
+
+  function replayLevel() {
+    hideLevelComplete();
+    state.hits = 0;
+    state.peakNoise = 0;
+    state.noise = 0;
+    state.tutorialComplete = false;
+    if (hitsValueEl) {
+      hitsValueEl.textContent = "0";
+      hitsValueEl.style.color = "#e5c37a";
+    }
+    clearWallDrawing();
+  }
 
   function updatePointsUI() {
     if (pointsValueEl) {
@@ -535,6 +572,10 @@
       state.noise = Math.max(0, state.noise - 34 * dt);
     }
 
+    if (state.noise > state.peakNoise) {
+      state.peakNoise = state.noise;
+    }
+
     if (noiseValueEl) {
       const pct = Math.round(state.noise);
       noiseValueEl.textContent = `${pct}%`;
@@ -602,7 +643,7 @@
   }
 
   function registerDetectionHit() {
-    if (state.hitCooldown > 0) return;
+    if (state.hitCooldown > 0 || state.levelComplete) return;
     state.hits += 1;
     state.hitCooldown = 1.1;
     state.hitFlash = 1.0;
@@ -675,6 +716,7 @@
       if (state.connectedCount === bp.points.length) {
         state.tutorialComplete = true;
         stampBlueprintToGiantWall(bp);
+        showLevelComplete();
       }
     }
   }
@@ -1473,6 +1515,17 @@
 
   if (misalignBtn) {
     misalignBtn.addEventListener("click", toggleMisalignedAxes);
+  }
+
+  if (replayBtn) {
+    replayBtn.addEventListener("click", replayLevel);
+  }
+
+  if (continueBtn) {
+    continueBtn.addEventListener("click", () => {
+      hideLevelComplete();
+      setBlueprint(state.blueprintIndex + 1);
+    });
   }
 
   window.addEventListener("keyup", (e) => {
