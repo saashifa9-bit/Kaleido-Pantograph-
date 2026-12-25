@@ -14,6 +14,7 @@
   const mirrorValueEl = document.getElementById("mirrorValue");
   const misalignBtn = document.getElementById("misalignBtn");
   const misalignValueEl = document.getElementById("misalignValue");
+  const pointsValueEl = document.getElementById("pointsValue");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -133,7 +134,16 @@
     spaceDrawing: false,
     lastScaledX: null,
     lastScaledY: null,
+    connectedCount: 0,
+    customVertices: [],
   };
+
+  function updatePointsUI() {
+    if (pointsValueEl) {
+      const total = getActiveBlueprint().points.length;
+      pointsValueEl.textContent = `${state.connectedCount}/${total}`;
+    }
+  }
 
   function generateAxisOffsets() {
     const n = config.symmetry;
@@ -198,6 +208,9 @@
     artCtx.clearRect(0, 0, state.width, state.height);
     state.lastScaledX = null;
     state.lastScaledY = null;
+    state.connectedCount = 0;
+    state.customVertices = [];
+    updatePointsUI();
   }
 
   function getActiveBlueprint() {
@@ -206,6 +219,8 @@
 
   function setBlueprint(index) {
     state.blueprintIndex = (index + BLUEPRINTS.length) % BLUEPRINTS.length;
+    state.connectedCount = 0;
+    updatePointsUI();
     if (patternValueEl) {
       patternValueEl.textContent = getActiveBlueprint().name;
     }
@@ -491,10 +506,54 @@
       }
       state.lastScaledX = wallX;
       state.lastScaledY = wallY;
+      checkBlueprintConnection(shard.x, shard.y);
     } else {
       state.lastScaledX = null;
       state.lastScaledY = null;
     }
+  }
+
+  function checkBlueprintConnection(sx, sy) {
+    const bp = getActiveBlueprint();
+    if (state.connectedCount >= bp.points.length) return;
+    const pts = getBlueprintPoints(bp, state.radius, 0);
+    const nextPt = pts[state.connectedCount];
+    if (!nextPt) return;
+
+    const hitRadius = Math.max(18, state.radius * 0.085);
+    if (Math.hypot(sx - nextPt.x, sy - nextPt.y) <= hitRadius) {
+      if (state.connectedCount > 0) {
+        const prevPt = pts[state.connectedCount - 1];
+        const scale = getPantographScale();
+        drawScaledWallStroke(
+          prevPt.x * scale,
+          prevPt.y * scale,
+          nextPt.x * scale,
+          nextPt.y * scale
+        );
+      }
+      state.connectedCount += 1;
+      updatePointsUI();
+    }
+  }
+
+  function connectCustomVertex() {
+    const scale = getPantographScale();
+    let vx = state.shard.x * scale;
+    let vy = state.shard.y * scale;
+    const r = Math.hypot(vx, vy);
+    const maxWallR = state.radius * 0.985;
+    if (r > maxWallR) {
+      vx = (vx / r) * maxWallR;
+      vy = (vy / r) * maxWallR;
+    }
+
+    if (state.customVertices.length > 0) {
+      const prev = state.customVertices[state.customVertices.length - 1];
+      drawScaledWallStroke(prev.x, prev.y, vx, vy);
+    }
+    state.customVertices.push({ x: vx, y: vy });
+    checkBlueprintConnection(state.shard.x, state.shard.y);
   }
 
   function drawScaledWallStroke(x0, y0, x1, y1) {
@@ -780,24 +839,25 @@
 
     // Blueprint anchor nodes (checkpoints)
     pts.forEach((p, idx) => {
-      const isStart = idx === 0;
-      const nodeR = isStart ? 6.5 : 4.5;
+      const isDone = idx < state.connectedCount;
+      const isNext = idx === state.connectedCount;
+      const nodeR = isNext ? 6.5 : 4.5;
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, nodeR + 3, 0, Math.PI * 2);
-      ctx.fillStyle = `${bp.color}28`;
+      ctx.fillStyle = isDone ? "rgba(110, 255, 190, 0.35)" : `${bp.color}28`;
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, nodeR, 0, Math.PI * 2);
-      ctx.fillStyle = isStart ? "#fff6d6" : "#121526";
+      ctx.fillStyle = isDone ? "#6effbe" : isNext ? "#fff6d6" : "#121526";
       ctx.fill();
       ctx.lineWidth = 1.8;
-      ctx.strokeStyle = bp.color;
+      ctx.strokeStyle = isDone ? "#6effbe" : bp.color;
       ctx.stroke();
 
       // Tiny step number on primary guide nodes
-      ctx.fillStyle = isStart ? "#10121f" : "#eaf8ff";
+      ctx.fillStyle = isDone || isNext ? "#10121f" : "#eaf8ff";
       ctx.font = "600 7.5px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -948,6 +1008,8 @@
     }
     if (e.code === "Space") {
       state.spaceDrawing = true;
+    } else if (e.code === "Enter") {
+      connectCustomVertex();
     } else if (e.code === "KeyC") {
       clearWallDrawing();
     } else if (e.code === "KeyS" && !state.keys.down) {
@@ -1016,6 +1078,7 @@
   window.addEventListener("resize", resize);
 
   generateAxisOffsets();
+  updatePointsUI();
   resize();
   requestAnimationFrame(loop);
 })();
