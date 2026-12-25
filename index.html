@@ -9,8 +9,20 @@
 <body>
   <div id="app">
     <header class="hud-top">
-      <h1 class="title">Kaleido Pantograph</h1>
-      <span class="badge">Phase 1 &middot; Project Setup</span>
+      <div class="brand">
+        <h1 class="title">Kaleido Pantograph</h1>
+        <span class="badge">Phase 2 &middot; Rose Window</span>
+      </div>
+      <div class="stats" aria-label="Game status">
+        <div class="stat-pill">
+          <span class="stat-label">Symmetry</span>
+          <span class="stat-value" id="symmetryValue">12&times;</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Mode</span>
+          <span class="stat-value" id="modeValue">Preview</span>
+        </div>
+      </div>
     </header>
 
     <main class="stage">
@@ -18,7 +30,7 @@
     </main>
 
     <footer class="hud-bottom">
-      <p id="statusText">Canvas ready &middot; Move pointer to preview radial symmetry</p>
+      <p id="statusText">Move pointer over the rose window to preview radial symmetry</p>
     </footer>
   </div>
 
