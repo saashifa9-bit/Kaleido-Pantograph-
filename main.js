@@ -8,6 +8,10 @@
   const scaleBtn = document.getElementById("scaleBtn");
   const scaleValueEl = document.getElementById("scaleValue");
   const clearBtn = document.getElementById("clearBtn");
+  const symmetryBtn = document.getElementById("symmetryBtn");
+  const symmetryValueEl = document.getElementById("symmetryValue");
+  const mirrorBtn = document.getElementById("mirrorBtn");
+  const mirrorValueEl = document.getElementById("mirrorValue");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -18,6 +22,7 @@
   const artCtx = artCanvas.getContext("2d");
 
   const SCALE_OPTIONS = [1.5, 2.0, 2.5, 3.0];
+  const SYMMETRY_OPTIONS = [4, 6, 8, 12, 16];
 
   // Miniature blueprint patterns defined in normalized local wedge coordinates
   // r: fraction of rose window radius (0..1), t: angular offset across one wedge (-0.45..0.45)
@@ -118,11 +123,31 @@
     },
     blueprintIndex: 0,
     scaleIndex: 1, // 2.0x default
+    symmetryIndex: 3, // 12x default
+    mirrorEnabled: true,
     isDrawing: false,
     spaceDrawing: false,
     lastScaledX: null,
     lastScaledY: null,
   };
+
+  function setSymmetryIndex(index) {
+    state.symmetryIndex = (index + SYMMETRY_OPTIONS.length) % SYMMETRY_OPTIONS.length;
+    config.symmetry = SYMMETRY_OPTIONS[state.symmetryIndex];
+    if (symmetryValueEl) {
+      symmetryValueEl.textContent = `${config.symmetry}×`;
+    }
+    state.lastScaledX = null;
+    state.lastScaledY = null;
+    renderRoseWindowCache();
+  }
+
+  function toggleMirrorMode() {
+    state.mirrorEnabled = !state.mirrorEnabled;
+    if (mirrorValueEl) {
+      mirrorValueEl.textContent = state.mirrorEnabled ? "On" : "Off";
+    }
+  }
 
   function getPantographScale() {
     return SCALE_OPTIONS[state.scaleIndex];
@@ -449,27 +474,34 @@
     artCtx.lineCap = "round";
     artCtx.lineJoin = "round";
 
+    const passes = state.mirrorEnabled ? [1, -1] : [1];
+
     for (let i = 0; i < config.symmetry; i++) {
-      artCtx.save();
-      artCtx.rotate(i * step);
+      for (const flip of passes) {
+        artCtx.save();
+        artCtx.rotate(i * step);
+        if (flip === -1) {
+          artCtx.scale(1, -1);
+        }
 
-      // Outer stained-glass glow stroke
-      artCtx.beginPath();
-      artCtx.moveTo(x0, y0);
-      artCtx.lineTo(x1, y1);
-      artCtx.strokeStyle = `${bp.color}55`;
-      artCtx.lineWidth = 7;
-      artCtx.stroke();
+        // Outer stained-glass glow stroke
+        artCtx.beginPath();
+        artCtx.moveTo(x0, y0);
+        artCtx.lineTo(x1, y1);
+        artCtx.strokeStyle = `${bp.color}55`;
+        artCtx.lineWidth = 7;
+        artCtx.stroke();
 
-      // Crisp inner filament stroke
-      artCtx.beginPath();
-      artCtx.moveTo(x0, y0);
-      artCtx.lineTo(x1, y1);
-      artCtx.strokeStyle = "#fff6de";
-      artCtx.lineWidth = 2;
-      artCtx.stroke();
+        // Crisp inner filament stroke
+        artCtx.beginPath();
+        artCtx.moveTo(x0, y0);
+        artCtx.lineTo(x1, y1);
+        artCtx.strokeStyle = "#fff6de";
+        artCtx.lineWidth = 2;
+        artCtx.stroke();
 
-      artCtx.restore();
+        artCtx.restore();
+      }
     }
 
     artCtx.restore();
@@ -796,10 +828,30 @@
     ctx.restore();
   }
 
+  function drawSymmetryAxes() {
+    const step = (Math.PI * 2) / config.symmetry;
+    ctx.save();
+    ctx.translate(state.cx, state.cy);
+
+    for (let i = 0; i < config.symmetry; i++) {
+      const a = i * step;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * state.radius, Math.sin(a) * state.radius);
+      ctx.strokeStyle =
+        i === 0 ? "rgba(245, 214, 141, 0.34)" : "rgba(229, 195, 122, 0.12)";
+      ctx.lineWidth = i === 0 ? 1.4 : 0.9;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
     drawAmbientShimmer();
+    drawSymmetryAxes();
     ctx.drawImage(artCanvas, 0, 0, state.width, state.height);
     drawBlueprints();
     drawPantograph();
@@ -854,6 +906,12 @@
       state.spaceDrawing = true;
     } else if (e.code === "KeyC") {
       clearWallDrawing();
+    } else if (e.code === "KeyS" && !state.keys.down) {
+      // Allow S for symmetry only when Shift+S or use separate check
+    } else if (e.code === "KeyM") {
+      toggleMirrorMode();
+    } else if (e.code === "KeyR") {
+      setSymmetryIndex(state.symmetryIndex + 1);
     } else if (e.code === "BracketLeft") {
       setScaleIndex(state.scaleIndex - 1);
     } else if (e.code === "BracketRight") {
@@ -886,6 +944,16 @@
 
   if (clearBtn) {
     clearBtn.addEventListener("click", clearWallDrawing);
+  }
+
+  if (symmetryBtn) {
+    symmetryBtn.addEventListener("click", () => {
+      setSymmetryIndex(state.symmetryIndex + 1);
+    });
+  }
+
+  if (mirrorBtn) {
+    mirrorBtn.addEventListener("click", toggleMirrorMode);
   }
 
   window.addEventListener("keyup", (e) => {
