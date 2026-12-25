@@ -3,10 +3,62 @@
 
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
+  const patternValueEl = document.getElementById("patternValue");
+  const nextBlueprintBtn = document.getElementById("nextBlueprintBtn");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
   const bgCtx = bgCanvas.getContext("2d");
+
+  // Miniature blueprint patterns defined in normalized local wedge coordinates
+  // r: fraction of rose window radius (0..1), t: angular offset across one wedge (-0.45..0.45)
+  const BLUEPRINTS = [
+    {
+      name: "Lotus Arc",
+      color: "#7ceeff",
+      points: [
+        { r: 0.28, t: -0.22 },
+        { r: 0.48, t: -0.1 },
+        { r: 0.66, t: 0.0 },
+        { r: 0.56, t: 0.16 },
+        { r: 0.38, t: 0.22 },
+      ],
+    },
+    {
+      name: "Star Crest",
+      color: "#ffd166",
+      points: [
+        { r: 0.32, t: -0.28 },
+        { r: 0.68, t: -0.12 },
+        { r: 0.42, t: 0.0 },
+        { r: 0.72, t: 0.12 },
+        { r: 0.34, t: 0.28 },
+      ],
+    },
+    {
+      name: "Crown Loop",
+      color: "#f59bb2",
+      points: [
+        { r: 0.3, t: -0.24 },
+        { r: 0.54, t: -0.2 },
+        { r: 0.72, t: 0.0 },
+        { r: 0.54, t: 0.2 },
+        { r: 0.3, t: 0.24 },
+        { r: 0.44, t: 0.0 },
+      ],
+    },
+    {
+      name: "Prism Wave",
+      color: "#b39dff",
+      points: [
+        { r: 0.26, t: -0.28 },
+        { r: 0.46, t: -0.14 },
+        { r: 0.42, t: 0.0 },
+        { r: 0.66, t: 0.14 },
+        { r: 0.58, t: 0.28 },
+      ],
+    },
+  ];
 
   const config = {
     symmetry: 12,
@@ -55,7 +107,33 @@
       speed: 320,
       damping: 11,
     },
+    blueprintIndex: 0,
   };
+
+  function getActiveBlueprint() {
+    return BLUEPRINTS[state.blueprintIndex];
+  }
+
+  function setBlueprint(index) {
+    state.blueprintIndex = (index + BLUEPRINTS.length) % BLUEPRINTS.length;
+    if (patternValueEl) {
+      patternValueEl.textContent = getActiveBlueprint().name;
+    }
+  }
+
+  function getBlueprintPoints(bp, radius, wedgeIndex = 0) {
+    const step = (Math.PI * 2) / config.symmetry;
+    // Place the primary blueprint wedge slightly upper-right (-PI/4) for comfortable viewing
+    const baseAngle = -Math.PI / 4 + wedgeIndex * step;
+    return bp.points.map((pt) => {
+      const a = baseAngle + pt.t * step;
+      const dist = pt.r * radius;
+      return {
+        x: Math.cos(a) * dist,
+        y: Math.sin(a) * dist,
+      };
+    });
+  }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -459,10 +537,142 @@
     ctx.restore();
   }
 
+  function drawBlueprints() {
+    const bp = getActiveBlueprint();
+
+    ctx.save();
+    ctx.translate(state.cx, state.cy);
+
+    // Subtle echoed blueprint traces around the other symmetry wedges
+    ctx.save();
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = `${bp.color}44`;
+    for (let i = 1; i < config.symmetry; i++) {
+      const pts = getBlueprintPoints(bp, state.radius, i);
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Primary guide blueprint on wedge 0
+    const pts = getBlueprintPoints(bp, state.radius, 0);
+    const pulse = 0.72 + 0.28 * Math.sin(state.time * 3.2);
+
+    // Soft glowing underlay
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = `${bp.color}33`;
+    ctx.lineWidth = 12;
+    ctx.stroke();
+
+    // Dashed tracing line
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = -state.time * 18;
+    ctx.strokeStyle = bp.color;
+    ctx.globalAlpha = 0.85 * pulse;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+
+    // Blueprint anchor nodes (checkpoints)
+    pts.forEach((p, idx) => {
+      const isStart = idx === 0;
+      const nodeR = isStart ? 6.5 : 4.5;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, nodeR + 3, 0, Math.PI * 2);
+      ctx.fillStyle = `${bp.color}28`;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, nodeR, 0, Math.PI * 2);
+      ctx.fillStyle = isStart ? "#fff6d6" : "#121526";
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = bp.color;
+      ctx.stroke();
+
+      // Tiny step number on primary guide nodes
+      ctx.fillStyle = isStart ? "#10121f" : "#eaf8ff";
+      ctx.font = "600 7.5px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(idx + 1), p.x, p.y + 0.5);
+    });
+
+    ctx.restore();
+
+    // Miniature blueprint preview card in top-left of canvas
+    drawMiniatureBlueprintCard(bp);
+  }
+
+  function drawMiniatureBlueprintCard(bp) {
+    const pad = 16;
+    const cardW = 104;
+    const cardH = 112;
+    const x = pad;
+    const y = pad;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 14, 24, 0.78)";
+    ctx.strokeStyle = "rgba(229, 195, 122, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, cardW, cardH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#b8b6c8";
+    ctx.font = "600 9.5px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("BLUEPRINT", x + cardW / 2, y + 16);
+
+    // Mini normalized diagram
+    const miniPts = bp.points.map((pt) => ({
+      x: x + cardW / 2 + pt.t * 120,
+      y: y + cardH - 22 - pt.r * 74,
+    }));
+
+    ctx.beginPath();
+    miniPts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = bp.color;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    miniPts.forEach((p, idx) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, idx === 0 ? 3.5 : 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = idx === 0 ? "#fff6d6" : bp.color;
+      ctx.fill();
+    });
+
+    ctx.fillStyle = "#f3efe6";
+    ctx.font = "600 10.5px system-ui, sans-serif";
+    ctx.fillText(bp.name, x + cardW / 2, y + cardH - 9);
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
     drawAmbientShimmer();
+    drawBlueprints();
     drawPantograph();
   }
 
@@ -499,8 +709,25 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
     }
+    if (e.code === "KeyB") {
+      setBlueprint(state.blueprintIndex + 1);
+    } else if (e.code === "Digit1") {
+      setBlueprint(0);
+    } else if (e.code === "Digit2") {
+      setBlueprint(1);
+    } else if (e.code === "Digit3") {
+      setBlueprint(2);
+    } else if (e.code === "Digit4") {
+      setBlueprint(3);
+    }
     setKeyState(e.code, true);
   });
+
+  if (nextBlueprintBtn) {
+    nextBlueprintBtn.addEventListener("click", () => {
+      setBlueprint(state.blueprintIndex + 1);
+    });
+  }
 
   window.addEventListener("keyup", (e) => {
     setKeyState(e.code, false);

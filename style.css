@@ -93,6 +93,27 @@ body {
   font-weight: 600;
 }
 
+.btn-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(124, 238, 255, 0.12);
+  border: 1px solid rgba(124, 238, 255, 0.35);
+  color: #bceeff;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.btn-pill:hover {
+  background: rgba(124, 238, 255, 0.22);
+  border-color: rgba(124, 238, 255, 0.6);
+}
+
+.btn-pill:active {
+  transform: scale(0.97);
+}
+
 .stage {
   position: relative;
   min-height: 0;
