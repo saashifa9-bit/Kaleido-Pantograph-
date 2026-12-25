@@ -146,6 +146,10 @@
       { angle: Math.PI / 6, alert: 0 },
       { angle: (5 * Math.PI) / 6, alert: 0 },
     ],
+    patrollers: [
+      { t: -0.65, dir: 1, speed: 0.34, phase: 0 },
+      { t: 0.55, dir: -1, speed: 0.28, phase: Math.PI },
+    ],
   };
 
   function updatePointsUI() {
@@ -542,6 +546,20 @@
     const alertLerp = 1 - Math.exp(-6 * dt);
     state.sentries.forEach((s) => {
       s.alert += (targetAlert - s.alert) * alertLerp;
+    });
+
+    // Update patrolling sentries along the central walkway
+    const speedBoost = 1 + targetAlert * 0.75;
+    state.patrollers.forEach((p) => {
+      p.t += p.dir * p.speed * speedBoost * dt;
+      p.phase += dt * 7.5 * speedBoost;
+      if (p.t >= 0.82) {
+        p.t = 0.82;
+        p.dir = -1;
+      } else if (p.t <= -0.82) {
+        p.t = -0.82;
+        p.dir = 1;
+      }
     });
 
     // Scale-driven pantograph copies miniature shard movement onto the larger wall layer
@@ -1142,6 +1160,104 @@
     ctx.restore();
   }
 
+  function drawPatrollingSentries() {
+    const halfSpan = state.radius * 0.92;
+    const walkwayH = 26;
+    const noiseRatio = state.noise / 100;
+    const isTriggered = noiseRatio >= 0.72;
+    const isWarning = noiseRatio >= 0.38;
+    const eyeColor = isTriggered
+      ? "#ff4d6d"
+      : isWarning
+        ? "#ffd166"
+        : "#7ceeff";
+
+    ctx.save();
+    ctx.translate(state.cx, state.cy);
+
+    // Central stone walkway band
+    ctx.fillStyle = "rgba(18, 19, 32, 0.42)";
+    ctx.beginPath();
+    ctx.roundRect(-halfSpan, -walkwayH / 2, halfSpan * 2, walkwayH, 13);
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(229, 195, 122, 0.24)";
+    ctx.stroke();
+
+    // Subtle center paving dashes
+    ctx.save();
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.moveTo(-halfSpan + 18, 0);
+    ctx.lineTo(halfSpan - 18, 0);
+    ctx.strokeStyle = "rgba(229, 195, 122, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    // Patrolling sentries with simple bobbing & stride animation
+    state.patrollers.forEach((p) => {
+      const px = p.t * halfSpan;
+      const bob = Math.abs(Math.sin(p.phase)) * -3;
+      const stride = Math.sin(p.phase) * 4.5;
+
+      ctx.save();
+      ctx.translate(px, bob);
+
+      // Sweeping lantern vision cone in facing direction
+      const coneLen = 46;
+      const coneGrad = ctx.createLinearGradient(0, 0, p.dir * coneLen, 0);
+      coneGrad.addColorStop(
+        0,
+        isTriggered
+          ? "rgba(255, 77, 109, 0.28)"
+          : isWarning
+            ? "rgba(255, 209, 102, 0.22)"
+            : "rgba(124, 238, 255, 0.16)"
+      );
+      coneGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.beginPath();
+      ctx.moveTo(0, -2);
+      ctx.lineTo(p.dir * coneLen, -14);
+      ctx.lineTo(p.dir * coneLen, 14);
+      ctx.closePath();
+      ctx.fillStyle = coneGrad;
+      ctx.fill();
+
+      // Animated legs
+      ctx.strokeStyle = "#d9c28c";
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-2, 5);
+      ctx.lineTo(-2 + stride, 11);
+      ctx.moveTo(2, 5);
+      ctx.lineTo(2 - stride, 11);
+      ctx.stroke();
+
+      // Cloak/body silhouette
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#191829";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = eyeColor;
+      ctx.stroke();
+
+      // Glowing visor eye
+      ctx.beginPath();
+      ctx.arc(p.dir * 3.5, -1, 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = eyeColor;
+      ctx.shadowColor = eyeColor;
+      ctx.shadowBlur = 8;
+      ctx.fill();
+
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
@@ -1149,6 +1265,7 @@
     drawSymmetryAxes();
     ctx.drawImage(artCanvas, 0, 0, state.width, state.height);
     drawBlueprints();
+    drawPatrollingSentries();
     drawPantograph();
     drawSoundSentries();
     drawGiantWallFrame();
