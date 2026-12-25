@@ -15,6 +15,7 @@
   const misalignBtn = document.getElementById("misalignBtn");
   const misalignValueEl = document.getElementById("misalignValue");
   const pointsValueEl = document.getElementById("pointsValue");
+  const noiseValueEl = document.getElementById("noiseValue");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -137,6 +138,14 @@
     connectedCount: 0,
     customVertices: [],
     wallFlash: 0,
+    noise: 0, // 0..100
+    ripples: [],
+    rippleCooldown: 0,
+    sentries: [
+      { angle: -Math.PI / 2, alert: 0 },
+      { angle: Math.PI / 6, alert: 0 },
+      { angle: (5 * Math.PI) / 6, alert: 0 },
+    ],
   };
 
   function updatePointsUI() {
@@ -491,6 +500,49 @@
     } else {
       shard.angle = Math.atan2(shard.y, shard.x);
     }
+
+    // Sound detection: excessive movement builds noise and alerts sentries
+    const speedThreshold = 155;
+    if (speed > speedThreshold) {
+      const excess = (speed - speedThreshold) / 280;
+      state.noise = Math.min(100, state.noise + excess * 115 * dt);
+      state.rippleCooldown -= dt;
+      if (state.rippleCooldown <= 0) {
+        state.ripples.push({
+          x: shard.x,
+          y: shard.y,
+          r: 8,
+          alpha: Math.min(0.8, 0.3 + excess * 0.5),
+        });
+        state.rippleCooldown = 0.16;
+      }
+    } else {
+      state.noise = Math.max(0, state.noise - 34 * dt);
+    }
+
+    if (noiseValueEl) {
+      const pct = Math.round(state.noise);
+      noiseValueEl.textContent = `${pct}%`;
+      noiseValueEl.style.color =
+        pct >= 75 ? "#ff6b81" : pct >= 40 ? "#ffd166" : "#e5c37a";
+    }
+
+    // Update sound ripples
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const rp = state.ripples[i];
+      rp.r += 160 * dt;
+      rp.alpha -= 0.9 * dt;
+      if (rp.alpha <= 0) {
+        state.ripples.splice(i, 1);
+      }
+    }
+
+    // Update sentry alertness based on noise level
+    const targetAlert = state.noise / 100;
+    const alertLerp = 1 - Math.exp(-6 * dt);
+    state.sentries.forEach((s) => {
+      s.alert += (targetAlert - s.alert) * alertLerp;
+    });
 
     // Scale-driven pantograph copies miniature shard movement onto the larger wall layer
     const activeDraw = state.isDrawing || state.spaceDrawing;
@@ -1021,6 +1073,75 @@
     ctx.restore();
   }
 
+  function drawSoundSentries() {
+    const sentryDist = state.radius * 1.07;
+
+    ctx.save();
+    ctx.translate(state.cx, state.cy);
+
+    // Expanding sound ripples emitted by excessive movement
+    state.ripples.forEach((rp) => {
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 132, 138, ${rp.alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    });
+
+    // Sound-sensitive sentries mounted along the outer rose-window bezel
+    state.sentries.forEach((s) => {
+      const sx = Math.cos(s.angle) * sentryDist;
+      const sy = Math.sin(s.angle) * sentryDist;
+      const isTriggered = s.alert >= 0.72;
+      const isWarning = s.alert >= 0.38;
+
+      const coreColor = isTriggered
+        ? "#ff4d6d"
+        : isWarning
+          ? "#ffd166"
+          : "#5be3ff";
+
+      // Scanning beam toward the shard when alert
+      if (s.alert > 0.35) {
+        const beamAlpha = (s.alert - 0.35) * 0.42;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(state.shard.x, state.shard.y);
+        ctx.strokeStyle = isTriggered
+          ? `rgba(255, 77, 109, ${beamAlpha})`
+          : `rgba(255, 209, 102, ${beamAlpha * 0.8})`;
+        ctx.lineWidth = isTriggered ? 3.5 : 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Outer sentry housing
+      const shake = isTriggered ? Math.sin(state.time * 42 + s.angle) * 2.5 : 0;
+      ctx.save();
+      ctx.translate(sx + shake, sy);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = "#161626";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = coreColor;
+      ctx.stroke();
+
+      // Glowing sentry eye
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5 + s.alert * 3, 0, Math.PI * 2);
+      ctx.fillStyle = coreColor;
+      ctx.shadowColor = coreColor;
+      ctx.shadowBlur = 8 + s.alert * 12;
+      ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
@@ -1029,6 +1150,7 @@
     ctx.drawImage(artCanvas, 0, 0, state.width, state.height);
     drawBlueprints();
     drawPantograph();
+    drawSoundSentries();
     drawGiantWallFrame();
   }
 
