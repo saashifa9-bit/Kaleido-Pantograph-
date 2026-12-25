@@ -136,6 +136,7 @@
     lastScaledY: null,
     connectedCount: 0,
     customVertices: [],
+    wallFlash: 0,
   };
 
   function updatePointsUI() {
@@ -477,6 +478,10 @@
     shard.x += (shard.targetX - shard.x) * alpha;
     shard.y += (shard.targetY - shard.y) * alpha;
 
+    if (state.wallFlash > 0) {
+      state.wallFlash = Math.max(0, state.wallFlash - dt * 1.8);
+    }
+
     shard.vx = (shard.x - prevX) / Math.max(dt, 0.0001);
     shard.vy = (shard.y - prevY) / Math.max(dt, 0.0001);
 
@@ -534,7 +539,39 @@
       }
       state.connectedCount += 1;
       updatePointsUI();
+      if (state.connectedCount === bp.points.length) {
+        stampBlueprintToGiantWall(bp);
+      }
     }
+  }
+
+  function stampBlueprintToGiantWall(bp) {
+    const pts = getBlueprintPoints(bp, state.radius, 0);
+    const scale = Math.max(getPantographScale(), 1.35);
+    const maxWallR = state.radius * 0.985;
+
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      let x0 = a.x * scale;
+      let y0 = a.y * scale;
+      let x1 = b.x * scale;
+      let y1 = b.y * scale;
+
+      const r0 = Math.hypot(x0, y0);
+      const r1 = Math.hypot(x1, y1);
+      if (r0 > maxWallR) {
+        x0 = (x0 / r0) * maxWallR;
+        y0 = (y0 / r0) * maxWallR;
+      }
+      if (r1 > maxWallR) {
+        x1 = (x1 / r1) * maxWallR;
+        y1 = (y1 / r1) * maxWallR;
+      }
+
+      drawScaledWallStroke(x0, y0, x1, y1);
+    }
+    state.wallFlash = 1.0;
   }
 
   function connectCustomVertex() {
@@ -951,6 +988,39 @@
     ctx.restore();
   }
 
+  function drawGiantWallFrame() {
+    const pad = 12;
+    const x = pad;
+    const y = pad;
+    const w = state.width - pad * 2;
+    const h = state.height - pad * 2;
+
+    ctx.save();
+    // Subtle outer wall border
+    ctx.strokeStyle =
+      state.wallFlash > 0
+        ? `rgba(255, 224, 140, ${0.35 + state.wallFlash * 0.55})`
+        : "rgba(229, 195, 122, 0.18)";
+    ctx.lineWidth = state.wallFlash > 0 ? 2.5 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.stroke();
+
+    // Soft celebratory glow when a blueprint is stamped onto the wall
+    if (state.wallFlash > 0) {
+      ctx.fillStyle = `rgba(255, 232, 165, ${state.wallFlash * 0.08})`;
+      ctx.fill();
+    }
+
+    // Small architectural label in top-right corner of the wall
+    ctx.fillStyle = "rgba(229, 195, 122, 0.65)";
+    ctx.font = "600 9.5px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.fillText("GIANT WALL \u00b7 LIVE PROJECTION", state.width - 24, 22);
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
@@ -959,6 +1029,7 @@
     ctx.drawImage(artCanvas, 0, 0, state.width, state.height);
     drawBlueprints();
     drawPantograph();
+    drawGiantWallFrame();
   }
 
   function loop(now) {
