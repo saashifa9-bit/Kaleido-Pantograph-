@@ -168,6 +168,27 @@ body {
   text-align: center;
 }
 
+.overlay-card.victory {
+  border-color: rgba(110, 255, 190, 0.55);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78), 0 0 40px rgba(110, 255, 190, 0.16);
+}
+
+.overlay-card.gameover {
+  border-color: rgba(255, 77, 109, 0.6);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78), 0 0 40px rgba(255, 77, 109, 0.2);
+}
+
+.overlay-card.gameover .overlay-eyebrow {
+  color: #ff6b81;
+}
+
+.overlay-card.gameover .overlay-title {
+  background: linear-gradient(90deg, #ff6b81, #ffb07c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 .overlay-eyebrow {
   font-size: 0.72rem;
   text-transform: uppercase;

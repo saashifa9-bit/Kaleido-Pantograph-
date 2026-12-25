@@ -302,14 +302,31 @@
     state.levelFailed = failed;
     state.isDrawing = false;
     state.spaceDrawing = false;
+    if (completeOverlay) {
+      const card = completeOverlay.querySelector(".overlay-card");
+      if (card) {
+        card.classList.toggle("gameover", failed);
+        card.classList.toggle("victory", !failed);
+      }
+      const eyebrow = completeOverlay.querySelector(".overlay-eyebrow");
+      if (eyebrow) {
+        eyebrow.textContent = failed
+          ? "Game Over \u00b7 Alarm Triggered"
+          : "Victory \u00b7 Glass Restored";
+      }
+    }
     if (completeTitleEl) {
       completeTitleEl.textContent = failed
-        ? "Time's Up!"
+        ? state.timeLeft <= 0 && state.level === 2
+          ? "Time's Up!"
+          : "Detected!"
         : `Level ${state.level} Complete!`;
     }
     if (completeSummaryEl) {
       completeSummaryEl.textContent = failed
-        ? "The sentries locked the rose window before both blueprints were finished."
+        ? state.timeLeft <= 0 && state.level === 2
+          ? "The sentries locked the rose window before both blueprints were finished."
+          : "Too many sentry alerts! Move more gently and watch the lantern cones."
         : state.level === 2
           ? "Both split-lane blueprints have been etched onto the Giant Wall!"
           : "You traced the required blueprint onto the Giant Wall.";
@@ -811,6 +828,9 @@
     if (hitsValueEl) {
       hitsValueEl.textContent = String(state.hits);
       hitsValueEl.style.color = "#ff6b81";
+    }
+    if (state.level === 2 && state.hits >= 3) {
+      showLevelComplete(true);
     }
   }
 
