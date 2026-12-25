@@ -27,6 +27,8 @@
   const timerPillEl = document.getElementById("timerPill");
   const timerValueEl = document.getElementById("timerValue");
   const levelBtn = document.getElementById("levelBtn");
+  const diffBtn = document.getElementById("diffBtn");
+  const diffValueEl = document.getElementById("diffValue");
   const completeTitleEl = document.getElementById("completeTitle");
   const completeSummaryEl = document.getElementById("completeSummary");
 
@@ -40,6 +42,11 @@
 
   const SCALE_OPTIONS = [1.5, 2.0, 2.5, 3.0];
   const SYMMETRY_OPTIONS = [4, 6, 8, 12, 16];
+  const DIFFICULTIES = [
+    { name: "Easy", sentryMult: 0.85, driftMult: 0.6, hitMult: 1.15, noiseMult: 0.75 },
+    { name: "Normal", sentryMult: 1.0, driftMult: 1.0, hitMult: 1.0, noiseMult: 1.0 },
+    { name: "Hard", sentryMult: 1.45, driftMult: 1.9, hitMult: 0.82, noiseMult: 1.35 },
+  ];
 
   // Miniature blueprint patterns defined in normalized local wedge coordinates
   // r: fraction of rose window radius (0..1), t: angular offset across one wedge (-0.45..0.45)
@@ -174,7 +181,28 @@
     timeLeft: 0,
     targetsRemaining: 1,
     secondaryBpIndex: -1,
+    difficultyIndex: 1, // Normal
   };
+
+  function getDifficulty() {
+    return DIFFICULTIES[state.difficultyIndex];
+  }
+
+  function cycleDifficulty() {
+    state.difficultyIndex = (state.difficultyIndex + 1) % DIFFICULTIES.length;
+    const diff = getDifficulty();
+    if (diffValueEl) {
+      diffValueEl.textContent = diff.name;
+      diffValueEl.style.color =
+        diff.name === "Hard" ? "#ff6b81" : diff.name === "Easy" ? "#6effbe" : "#e5c37a";
+    }
+    if (diff.name === "Hard") {
+      state.misalignedEnabled = true;
+      if (misalignValueEl) misalignValueEl.textContent = "Misaligned";
+      setBlueprint(3); // Complex Prism Wave pattern
+    }
+    generateAxisOffsets();
+  }
 
   function loadLevel(num) {
     state.level = num;
@@ -291,8 +319,13 @@
   function getAxisAngle(i) {
     const step = (Math.PI * 2) / config.symmetry;
     if (!state.misalignedEnabled) return i * step;
-    const baseOffset = state.axisOffsets[i] || 0;
-    const drift = i === 0 ? 0 : Math.sin(state.time * 0.85 + i * 1.3) * (step * 0.05);
+    const diff = getDifficulty();
+    const baseOffset = (state.axisOffsets[i] || 0) * diff.driftMult;
+    const drift =
+      i === 0
+        ? 0
+        : Math.sin(state.time * (0.85 * diff.driftMult) + i * 1.3) *
+          (step * 0.05 * diff.driftMult);
     return i * step + baseOffset + drift;
   }
 
@@ -632,7 +665,7 @@
     const speedThreshold = 205;
     if (speed > speedThreshold) {
       const excess = (speed - speedThreshold) / 280;
-      state.noise = Math.min(100, state.noise + excess * 115 * dt);
+      state.noise = Math.min(100, state.noise + excess * 115 * getDifficulty().noiseMult * dt);
       state.rippleCooldown -= dt;
       if (state.rippleCooldown <= 0) {
         state.ripples.push({
@@ -689,7 +722,7 @@
     }
 
     // Update patrolling sentries along the central walkway
-    const speedBoost = 1 + targetAlert * 0.75;
+    const speedBoost = (1 + targetAlert * 0.75) * getDifficulty().sentryMult;
     state.patrollers.forEach((p) => {
       p.t += p.dir * p.speed * speedBoost * dt;
       p.phase += dt * 7.5 * speedBoost;
@@ -1641,6 +1674,10 @@
     levelBtn.addEventListener("click", () => {
       loadLevel(state.level === 1 ? 2 : 1);
     });
+  }
+
+  if (diffBtn) {
+    diffBtn.addEventListener("click", cycleDifficulty);
   }
 
   window.addEventListener("keyup", (e) => {
