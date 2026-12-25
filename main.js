@@ -16,6 +16,7 @@
   const misalignValueEl = document.getElementById("misalignValue");
   const pointsValueEl = document.getElementById("pointsValue");
   const noiseValueEl = document.getElementById("noiseValue");
+  const hitsValueEl = document.getElementById("hitsValue");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -79,7 +80,7 @@
   ];
 
   const config = {
-    symmetry: 12,
+    symmetry: 6,
     outerRadiusRatio: 0.44,
     leadColor: "#090a10",
   };
@@ -127,9 +128,9 @@
     },
     blueprintIndex: 0,
     scaleIndex: 1, // 2.0x default
-    symmetryIndex: 3, // 12x default
+    symmetryIndex: 1, // 6x default for calm Level 1 tutorial
     mirrorEnabled: true,
-    misalignedEnabled: true,
+    misalignedEnabled: false,
     axisOffsets: [],
     isDrawing: false,
     spaceDrawing: false,
@@ -138,6 +139,7 @@
     connectedCount: 0,
     customVertices: [],
     wallFlash: 0,
+    tutorialComplete: false,
     noise: 0, // 0..100
     ripples: [],
     rippleCooldown: 0,
@@ -147,9 +149,12 @@
       { angle: (5 * Math.PI) / 6, alert: 0 },
     ],
     patrollers: [
-      { t: -0.65, dir: 1, speed: 0.34, phase: 0 },
-      { t: 0.55, dir: -1, speed: 0.28, phase: Math.PI },
+      { t: -0.65, dir: 1, speed: 0.18, phase: 0, colliding: false },
     ],
+    hits: 0,
+    hitCooldown: 0,
+    hitFlash: 0,
+    hoveredNodeIdx: -1,
   };
 
   function updatePointsUI() {
@@ -494,6 +499,12 @@
     if (state.wallFlash > 0) {
       state.wallFlash = Math.max(0, state.wallFlash - dt * 1.8);
     }
+    if (state.hitCooldown > 0) {
+      state.hitCooldown = Math.max(0, state.hitCooldown - dt);
+    }
+    if (state.hitFlash > 0) {
+      state.hitFlash = Math.max(0, state.hitFlash - dt * 2.4);
+    }
 
     shard.vx = (shard.x - prevX) / Math.max(dt, 0.0001);
     shard.vy = (shard.y - prevY) / Math.max(dt, 0.0001);
@@ -506,7 +517,7 @@
     }
 
     // Sound detection: excessive movement builds noise and alerts sentries
-    const speedThreshold = 155;
+    const speedThreshold = 205;
     if (speed > speedThreshold) {
       const excess = (speed - speedThreshold) / 280;
       state.noise = Math.min(100, state.noise + excess * 115 * dt);
@@ -562,6 +573,8 @@
       }
     });
 
+    checkCollisions();
+
     // Scale-driven pantograph copies miniature shard movement onto the larger wall layer
     const activeDraw = state.isDrawing || state.spaceDrawing;
     const scale = getPantographScale();
@@ -588,6 +601,56 @@
     }
   }
 
+  function registerDetectionHit() {
+    if (state.hitCooldown > 0) return;
+    state.hits += 1;
+    state.hitCooldown = 1.1;
+    state.hitFlash = 1.0;
+    state.noise = Math.min(100, state.noise + 18);
+    if (hitsValueEl) {
+      hitsValueEl.textContent = String(state.hits);
+      hitsValueEl.style.color = "#ff6b81";
+    }
+  }
+
+  function checkCollisions() {
+    const sx = state.shard.x;
+    const sy = state.shard.y;
+
+    // 1. Player <-> Blueprint drawing node proximity
+    const bp = getActiveBlueprint();
+    const pts = getBlueprintPoints(bp, state.radius, 0);
+    const nodeHitR = Math.max(18, state.radius * 0.085);
+    state.hoveredNodeIdx = -1;
+    for (let i = 0; i < pts.length; i++) {
+      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= nodeHitR) {
+        state.hoveredNodeIdx = i;
+        break;
+      }
+    }
+
+    // 2. Player <-> Patrolling sentry body & lantern cone
+    const halfSpan = state.radius * 0.92;
+    const coneLen = 46;
+    const shardR = 11;
+    state.patrollers.forEach((p) => {
+      const px = p.t * halfSpan;
+      const py = 0;
+      const distBody = Math.hypot(sx - px, sy - py);
+      const inBody = distBody <= 7.5 + shardR;
+
+      // Forward-facing lantern cone approximation
+      const dx = (sx - px) * p.dir;
+      const dy = Math.abs(sy - py);
+      const inCone = dx >= 0 && dx <= coneLen && dy <= 14 * (dx / coneLen) + 6;
+
+      p.colliding = inBody || inCone;
+      if (p.colliding) {
+        registerDetectionHit();
+      }
+    });
+  }
+
   function checkBlueprintConnection(sx, sy) {
     const bp = getActiveBlueprint();
     if (state.connectedCount >= bp.points.length) return;
@@ -610,6 +673,7 @@
       state.connectedCount += 1;
       updatePointsUI();
       if (state.connectedCount === bp.points.length) {
+        state.tutorialComplete = true;
         stampBlueprintToGiantWall(bp);
       }
     }
@@ -948,11 +1012,16 @@
     pts.forEach((p, idx) => {
       const isDone = idx < state.connectedCount;
       const isNext = idx === state.connectedCount;
-      const nodeR = isNext ? 6.5 : 4.5;
+      const isHovered = idx === state.hoveredNodeIdx;
+      const nodeR = isNext || isHovered ? 6.5 : 4.5;
 
       ctx.beginPath();
-      ctx.arc(p.x, p.y, nodeR + 3, 0, Math.PI * 2);
-      ctx.fillStyle = isDone ? "rgba(110, 255, 190, 0.35)" : `${bp.color}28`;
+      ctx.arc(p.x, p.y, nodeR + (isHovered ? 6 : 3), 0, Math.PI * 2);
+      ctx.fillStyle = isDone
+        ? "rgba(110, 255, 190, 0.35)"
+        : isHovered
+          ? "rgba(255, 246, 214, 0.32)"
+          : `${bp.color}28`;
       ctx.fill();
 
       ctx.beginPath();
@@ -1068,10 +1137,12 @@
     ctx.save();
     // Subtle outer wall border
     ctx.strokeStyle =
-      state.wallFlash > 0
-        ? `rgba(255, 224, 140, ${0.35 + state.wallFlash * 0.55})`
-        : "rgba(229, 195, 122, 0.18)";
-    ctx.lineWidth = state.wallFlash > 0 ? 2.5 : 1.2;
+      state.hitFlash > 0
+        ? `rgba(255, 77, 109, ${0.45 + state.hitFlash * 0.5})`
+        : state.wallFlash > 0
+          ? `rgba(255, 224, 140, ${0.35 + state.wallFlash * 0.55})`
+          : "rgba(229, 195, 122, 0.18)";
+    ctx.lineWidth = state.wallFlash > 0 || state.hitFlash > 0 ? 2.5 : 1.2;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 14);
     ctx.stroke();
@@ -1079,6 +1150,9 @@
     // Soft celebratory glow when a blueprint is stamped onto the wall
     if (state.wallFlash > 0) {
       ctx.fillStyle = `rgba(255, 232, 165, ${state.wallFlash * 0.08})`;
+      ctx.fill();
+    } else if (state.hitFlash > 0) {
+      ctx.fillStyle = `rgba(255, 77, 109, ${state.hitFlash * 0.12})`;
       ctx.fill();
     }
 
@@ -1088,6 +1162,20 @@
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
     ctx.fillText("GIANT WALL \u00b7 LIVE PROJECTION", state.width - 24, 22);
+
+    // Gentle Level 1 tutorial prompt banner inside the stage
+    const msg = state.tutorialComplete
+      ? "Blueprint Complete! Press B for the next pattern or C to clear"
+      : "Level 1 Tutorial \u00b7 Hold click/Space & trace nodes 1 \u2192 " +
+        getActiveBlueprint().points.length +
+        " smoothly";
+    ctx.fillStyle = state.tutorialComplete
+      ? "rgba(110, 255, 190, 0.9)"
+      : "rgba(243, 239, 230, 0.78)";
+    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(msg, state.width / 2, state.height - 20);
     ctx.restore();
   }
 
@@ -1238,11 +1326,20 @@
       // Cloak/body silhouette
       ctx.beginPath();
       ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#191829";
+      ctx.fillStyle = p.colliding ? "#4a1222" : "#191829";
       ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = eyeColor;
+      ctx.lineWidth = p.colliding ? 2.6 : 1.6;
+      ctx.strokeStyle = p.colliding ? "#ff4d6d" : eyeColor;
       ctx.stroke();
+
+      // Highlight ring on active detection collision
+      if (p.colliding) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 77, 109, 0.75)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
 
       // Glowing visor eye
       ctx.beginPath();
