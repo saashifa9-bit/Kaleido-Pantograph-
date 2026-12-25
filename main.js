@@ -12,6 +12,8 @@
   const symmetryValueEl = document.getElementById("symmetryValue");
   const mirrorBtn = document.getElementById("mirrorBtn");
   const mirrorValueEl = document.getElementById("mirrorValue");
+  const misalignBtn = document.getElementById("misalignBtn");
+  const misalignValueEl = document.getElementById("misalignValue");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
@@ -125,11 +127,40 @@
     scaleIndex: 1, // 2.0x default
     symmetryIndex: 3, // 12x default
     mirrorEnabled: true,
+    misalignedEnabled: true,
+    axisOffsets: [],
     isDrawing: false,
     spaceDrawing: false,
     lastScaledX: null,
     lastScaledY: null,
   };
+
+  function generateAxisOffsets() {
+    const n = config.symmetry;
+    const step = (Math.PI * 2) / n;
+    state.axisOffsets = Array.from({ length: n }, (_, i) => {
+      if (i === 0) return 0; // Keep primary guide axis anchored
+      // Alternating subtle misalignment up to ~16% of a wedge step
+      const sign = i % 2 === 0 ? 1 : -1;
+      const mag = (0.08 + 0.08 * Math.sin(i * 2.1 + 0.7)) * step;
+      return sign * mag;
+    });
+  }
+
+  function getAxisAngle(i) {
+    const step = (Math.PI * 2) / config.symmetry;
+    if (!state.misalignedEnabled) return i * step;
+    const baseOffset = state.axisOffsets[i] || 0;
+    const drift = i === 0 ? 0 : Math.sin(state.time * 0.85 + i * 1.3) * (step * 0.05);
+    return i * step + baseOffset + drift;
+  }
+
+  function toggleMisalignedAxes() {
+    state.misalignedEnabled = !state.misalignedEnabled;
+    if (misalignValueEl) {
+      misalignValueEl.textContent = state.misalignedEnabled ? "Misaligned" : "Aligned";
+    }
+  }
 
   function setSymmetryIndex(index) {
     state.symmetryIndex = (index + SYMMETRY_OPTIONS.length) % SYMMETRY_OPTIONS.length;
@@ -139,6 +170,7 @@
     }
     state.lastScaledX = null;
     state.lastScaledY = null;
+    generateAxisOffsets();
     renderRoseWindowCache();
   }
 
@@ -477,9 +509,10 @@
     const passes = state.mirrorEnabled ? [1, -1] : [1];
 
     for (let i = 0; i < config.symmetry; i++) {
+      const axisAngle = getAxisAngle(i);
       for (const flip of passes) {
         artCtx.save();
-        artCtx.rotate(i * step);
+        artCtx.rotate(axisAngle);
         if (flip === -1) {
           artCtx.scale(1, -1);
         }
@@ -829,19 +862,30 @@
   }
 
   function drawSymmetryAxes() {
-    const step = (Math.PI * 2) / config.symmetry;
     ctx.save();
     ctx.translate(state.cx, state.cy);
 
     for (let i = 0; i < config.symmetry; i++) {
-      const a = i * step;
+      const a = getAxisAngle(i);
+      ctx.save();
+      if (state.misalignedEnabled && i !== 0) {
+        ctx.setLineDash([5, 5]);
+      }
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(Math.cos(a) * state.radius, Math.sin(a) * state.radius);
-      ctx.strokeStyle =
-        i === 0 ? "rgba(245, 214, 141, 0.34)" : "rgba(229, 195, 122, 0.12)";
-      ctx.lineWidth = i === 0 ? 1.4 : 0.9;
+      if (i === 0) {
+        ctx.strokeStyle = "rgba(245, 214, 141, 0.38)";
+        ctx.lineWidth = 1.5;
+      } else if (state.misalignedEnabled) {
+        ctx.strokeStyle = "rgba(255, 132, 138, 0.32)";
+        ctx.lineWidth = 1.1;
+      } else {
+        ctx.strokeStyle = "rgba(229, 195, 122, 0.14)";
+        ctx.lineWidth = 0.9;
+      }
       ctx.stroke();
+      ctx.restore();
     }
 
     ctx.restore();
@@ -910,6 +954,8 @@
       // Allow S for symmetry only when Shift+S or use separate check
     } else if (e.code === "KeyM") {
       toggleMirrorMode();
+    } else if (e.code === "KeyX") {
+      toggleMisalignedAxes();
     } else if (e.code === "KeyR") {
       setSymmetryIndex(state.symmetryIndex + 1);
     } else if (e.code === "BracketLeft") {
@@ -956,6 +1002,10 @@
     mirrorBtn.addEventListener("click", toggleMirrorMode);
   }
 
+  if (misalignBtn) {
+    misalignBtn.addEventListener("click", toggleMisalignedAxes);
+  }
+
   window.addEventListener("keyup", (e) => {
     if (e.code === "Space") {
       state.spaceDrawing = false;
@@ -965,6 +1015,7 @@
 
   window.addEventListener("resize", resize);
 
+  generateAxisOffsets();
   resize();
   requestAnimationFrame(loop);
 })();
