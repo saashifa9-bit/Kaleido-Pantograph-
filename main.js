@@ -15,6 +15,9 @@
   const misalignBtn = document.getElementById("misalignBtn");
   const misalignValueEl = document.getElementById("misalignValue");
   const pointsValueEl = document.getElementById("pointsValue");
+  const scoreValueEl = document.getElementById("scoreValue");
+  const progressValueEl = document.getElementById("progressValue");
+  const sentryStatusValueEl = document.getElementById("sentryStatusValue");
   const noiseValueEl = document.getElementById("noiseValue");
   const hitsValueEl = document.getElementById("hitsValue");
   const completeOverlay = document.getElementById("completeOverlay");
@@ -182,7 +185,37 @@
     targetsRemaining: 1,
     secondaryBpIndex: -1,
     difficultyIndex: 1, // Normal
+    score: 0,
   };
+
+  function updateHudReadout() {
+    if (scoreValueEl) scoreValueEl.textContent = String(state.score);
+    if (progressValueEl) {
+      const total = getActiveBlueprint().points.length;
+      const pct = Math.min(100, Math.round((state.connectedCount / Math.max(1, total)) * 100));
+      progressValueEl.textContent = `${pct}%`;
+    }
+    if (timerValueEl && state.level === 1) {
+      timerValueEl.textContent = "\u221e";
+      timerValueEl.style.color = "#e5c37a";
+    }
+    if (sentryStatusValueEl) {
+      const maxAlert = Math.max(
+        state.noise / 100,
+        ...state.sentries.map((s) => s.alert)
+      );
+      if (maxAlert >= 0.72 || state.patrollers.some((p) => p.colliding)) {
+        sentryStatusValueEl.textContent = "Triggered";
+        sentryStatusValueEl.style.color = "#ff6b81";
+      } else if (maxAlert >= 0.38) {
+        sentryStatusValueEl.textContent = "Alert";
+        sentryStatusValueEl.style.color = "#ffd166";
+      } else {
+        sentryStatusValueEl.textContent = "Calm";
+        sentryStatusValueEl.style.color = "#6effbe";
+      }
+    }
+  }
 
   function getDifficulty() {
     return DIFFICULTIES[state.difficultyIndex];
@@ -222,6 +255,7 @@
     }
 
     if (num === 2) {
+      state.score = 0;
       config.symmetry = 8;
       state.symmetryIndex = 2; // 8x
       state.misalignedEnabled = true;
@@ -239,6 +273,7 @@
       if (symmetryValueEl) symmetryValueEl.textContent = "8\u00d7";
       if (misalignValueEl) misalignValueEl.textContent = "Misaligned";
     } else {
+      state.score = 0;
       config.symmetry = 6;
       state.symmetryIndex = 1; // 6x
       state.misalignedEnabled = false;
@@ -658,6 +693,7 @@
     if (speed > 4) {
       shard.angle = Math.atan2(shard.vy, shard.vx);
     } else {
+      state.score = 0;
       shard.angle = Math.atan2(shard.y, shard.x);
     }
 
@@ -677,6 +713,7 @@
         state.rippleCooldown = 0.16;
       }
     } else {
+      state.score = 0;
       state.noise = Math.max(0, state.noise - 34 * dt);
     }
 
@@ -707,6 +744,7 @@
     state.sentries.forEach((s) => {
       s.alert += (targetAlert - s.alert) * alertLerp;
     });
+    updateHudReadout();
 
     // Level 2 countdown timer
     if (state.level === 2 && !state.levelComplete) {
@@ -758,6 +796,7 @@
       state.lastScaledY = wallY;
       checkBlueprintConnection(shard.x, shard.y);
     } else {
+      state.score = 0;
       state.lastScaledX = null;
       state.lastScaledY = null;
     }
@@ -833,8 +872,10 @@
         );
       }
       state.connectedCount += 1;
+      state.score += 100;
       updatePointsUI();
       if (state.connectedCount === bp.points.length) {
+        state.score += 500;
         state.tutorialComplete = true;
         stampBlueprintToGiantWall(bp);
         if (state.level === 2 && state.targetsRemaining > 1) {
@@ -845,6 +886,7 @@
           state.connectedCount = 0;
           updatePointsUI();
         } else {
+      state.score = 0;
           showLevelComplete(false);
         }
       }
@@ -1289,6 +1331,7 @@
         ctx.strokeStyle = "rgba(255, 132, 138, 0.32)";
         ctx.lineWidth = 1.1;
       } else {
+      state.score = 0;
         ctx.strokeStyle = "rgba(229, 195, 122, 0.14)";
         ctx.lineWidth = 0.9;
       }
@@ -1447,6 +1490,7 @@
         ctx.stroke();
       });
     } else {
+      state.score = 0;
       ctx.fillStyle = "rgba(18, 19, 32, 0.42)";
       ctx.beginPath();
       ctx.roundRect(-halfSpan, -walkwayH / 2, halfSpan * 2, walkwayH, 13);

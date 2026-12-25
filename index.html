@@ -24,8 +24,20 @@
           Axes: <span id="misalignValue">Aligned</span>
         </button>
         <div class="stat-pill">
+          <span class="stat-label">Score</span>
+          <span class="stat-value" id="scoreValue">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Progress</span>
+          <span class="stat-value" id="progressValue">0%</span>
+        </div>
+        <div class="stat-pill">
           <span class="stat-label">Points</span>
           <span class="stat-value" id="pointsValue">0/5</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Sentry</span>
+          <span class="stat-value" id="sentryStatusValue">Calm</span>
         </div>
         <div class="stat-pill">
           <span class="stat-label">Noise</span>
@@ -35,9 +47,9 @@
           <span class="stat-label">Hits</span>
           <span class="stat-value" id="hitsValue">0</span>
         </div>
-        <div class="stat-pill" id="timerPill" style="display:none;">
+        <div class="stat-pill" id="timerPill">
           <span class="stat-label">Time</span>
-          <span class="stat-value" id="timerValue">45s</span>
+          <span class="stat-value" id="timerValue">&infin;</span>
         </div>
         <button class="btn-pill" id="levelBtn" type="button" title="Switch level (L)">
           Level 2
