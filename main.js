@@ -187,7 +187,25 @@
     secondaryBpIndex: -1,
     difficultyIndex: 1, // Normal
     score: 0,
+    sparkles: [],
   };
+
+  function spawnSparkles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 45 + Math.random() * 110;
+      state.sparkles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        color,
+        r: 2 + Math.random() * 2.5,
+      });
+    }
+  }
 
   function updateHudReadout() {
     if (scoreValueEl) scoreValueEl.textContent = String(state.score);
@@ -756,6 +774,19 @@
       }
     }
 
+    // Update jewel sparkle particles
+    for (let i = state.sparkles.length - 1; i >= 0; i--) {
+      const sp = state.sparkles[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= 0.94;
+      sp.vy *= 0.94;
+      sp.life -= dt;
+      if (sp.life <= 0) {
+        state.sparkles.splice(i, 1);
+      }
+    }
+
     // Update sentry alertness based on noise level
     const targetAlert = state.noise / 100;
     const alertLerp = 1 - Math.exp(-6 * dt);
@@ -836,6 +867,7 @@
   }
 
   function checkCollisions() {
+    if (state.levelComplete) return;
     const sx = state.shard.x;
     const sy = state.shard.y;
 
@@ -894,9 +926,11 @@
       }
       state.connectedCount += 1;
       state.score += 100;
+      spawnSparkles(nextPt.x, nextPt.y, bp.color, 14);
       updatePointsUI();
       if (state.connectedCount === bp.points.length) {
         state.score += 500;
+        spawnSparkles(0, 0, "#fff6d6", 28);
         state.tutorialComplete = true;
         stampBlueprintToGiantWall(bp);
         if (state.level === 2 && state.targetsRemaining > 1) {
@@ -1605,6 +1639,20 @@
     ctx.restore();
   }
 
+  function drawSparkles() {
+    ctx.save();
+    ctx.translate(state.cx, state.cy);
+    state.sparkles.forEach((sp) => {
+      const alpha = Math.max(0, sp.life / sp.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
@@ -1615,6 +1663,7 @@
     drawPatrollingSentries();
     drawPantograph();
     drawSoundSentries();
+    drawSparkles();
     drawGiantWallFrame();
   }
 
@@ -1766,7 +1815,7 @@
   window.addEventListener("resize", resize);
 
   generateAxisOffsets();
-  updatePointsUI();
   resize();
+  loadLevel(1);
   requestAnimationFrame(loop);
 })();
