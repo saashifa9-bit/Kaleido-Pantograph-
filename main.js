@@ -37,6 +37,24 @@
       y: 0,
       active: false,
     },
+    keys: {
+      up: false,
+      down: false,
+      left: false,
+      right: false,
+    },
+    shard: {
+      // Position relative to center (cx, cy)
+      x: 110,
+      y: -40,
+      vx: 0,
+      vy: 0,
+      targetX: 110,
+      targetY: -40,
+      angle: 0,
+      speed: 320,
+      damping: 11,
+    },
   };
 
   function resize() {
@@ -238,6 +256,49 @@
 
   function update(dt) {
     state.time += dt;
+
+    const maxR = state.radius * 0.92;
+    const { shard, keys, pointer } = state;
+
+    // Keyboard input moves the target directly
+    let kx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    let ky = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+
+    if (kx !== 0 || ky !== 0) {
+      const len = Math.hypot(kx, ky);
+      kx /= len;
+      ky /= len;
+      shard.targetX += kx * shard.speed * dt;
+      shard.targetY += ky * shard.speed * dt;
+    } else if (pointer.active) {
+      shard.targetX = pointer.x - state.cx;
+      shard.targetY = pointer.y - state.cy;
+    }
+
+    // Clamp target within the rose window
+    const targetDist = Math.hypot(shard.targetX, shard.targetY);
+    if (targetDist > maxR) {
+      const scale = maxR / targetDist;
+      shard.targetX *= scale;
+      shard.targetY *= scale;
+    }
+
+    // Smooth exponential damping toward target
+    const prevX = shard.x;
+    const prevY = shard.y;
+    const alpha = 1 - Math.exp(-shard.damping * dt);
+    shard.x += (shard.targetX - shard.x) * alpha;
+    shard.y += (shard.targetY - shard.y) * alpha;
+
+    shard.vx = (shard.x - prevX) / Math.max(dt, 0.0001);
+    shard.vy = (shard.y - prevY) / Math.max(dt, 0.0001);
+
+    const speed = Math.hypot(shard.vx, shard.vy);
+    if (speed > 4) {
+      shard.angle = Math.atan2(shard.vy, shard.vx);
+    } else {
+      shard.angle = Math.atan2(shard.y, shard.x);
+    }
   }
 
   function drawAmbientShimmer() {
@@ -256,41 +317,144 @@
     ctx.restore();
   }
 
-  function drawSymmetryPreview() {
-    const step = (Math.PI * 2) / config.symmetry;
+  function solveTwoBoneIK(x, y, L1, L2) {
+    const dist = Math.max(0.001, Math.min(Math.hypot(x, y), L1 + L2 - 0.5));
+    const clampedDist = Math.max(Math.abs(L1 - L2) + 0.5, dist);
+    const baseAngle = Math.atan2(y, x);
+    const cosElbow = (L1 * L1 + clampedDist * clampedDist - L2 * L2) / (2 * L1 * clampedDist);
+    const clampedCos = Math.max(-1, Math.min(1, cosElbow));
+    const shoulderOffset = Math.acos(clampedCos);
+    const elbowAngle = baseAngle - shoulderOffset;
 
-    let dx = Math.cos(state.time * 0.65) * (state.radius * 0.48);
-    let dy = Math.sin(state.time * 1.05) * (state.radius * 0.42);
+    return {
+      ex: Math.cos(elbowAngle) * L1,
+      ey: Math.sin(elbowAngle) * L1,
+    };
+  }
 
-    if (state.pointer.active) {
-      dx = state.pointer.x - state.cx;
-      dy = state.pointer.y - state.cy;
+  function drawShardShape(size, fill, stroke, glow) {
+    ctx.save();
+    if (glow) {
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 14;
     }
+    ctx.beginPath();
+    ctx.moveTo(size * 1.45, 0);
+    ctx.lineTo(0, -size * 0.72);
+    ctx.lineTo(-size * 0.9, 0);
+    ctx.lineTo(0, size * 0.72);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
 
-    const r = Math.min(Math.hypot(dx, dy), state.radius * 0.96);
-    const baseAngle = Math.atan2(dy, dx);
+    // Inner facet highlight
+    ctx.beginPath();
+    ctx.moveTo(size * 0.9, 0);
+    ctx.lineTo(0, -size * 0.34);
+    ctx.lineTo(-size * 0.4, 0);
+    ctx.lineTo(0, size * 0.34);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPantograph() {
+    const step = (Math.PI * 2) / config.symmetry;
+    const { shard } = state;
+    const r = Math.hypot(shard.x, shard.y);
+    const baseAngle = Math.atan2(shard.y, shard.x);
+
+    const armLen = state.radius * 0.52;
+    const mainIK = solveTwoBoneIK(shard.x, shard.y, armLen, armLen);
 
     ctx.save();
     ctx.translate(state.cx, state.cy);
 
-    for (let i = 0; i < config.symmetry; i++) {
-      const angle = baseAngle + i * step;
-      const x = Math.cos(angle) * r;
-      const y = Math.sin(angle) * r;
-      const hue = (i * (360 / config.symmetry) + state.time * 28) % 360;
+    // Subtle symmetric echoed shards around the rose window
+    for (let i = 1; i < config.symmetry; i++) {
+      const a = i * step;
+      const sx = Math.cos(baseAngle + a) * r;
+      const sy = Math.sin(baseAngle + a) * r;
+      const hue = (i * (360 / config.symmetry) + state.time * 24) % 360;
 
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(x, y);
-      ctx.strokeStyle = `hsla(${hue}, 85%, 74%, 0.28)`;
-      ctx.lineWidth = 1.2;
+      ctx.lineTo(sx, sy);
+      ctx.strokeStyle = `hsla(${hue}, 82%, 72%, 0.16)`;
+      ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.beginPath();
-      ctx.arc(x, y, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = `hsl(${hue}, 92%, 78%)`;
-      ctx.fill();
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(shard.angle + a);
+      drawShardShape(
+        7.5,
+        `hsla(${hue}, 88%, 72%, 0.72)`,
+        `hsla(${hue}, 95%, 90%, 0.85)`,
+        null
+      );
+      ctx.restore();
     }
+
+    // Main articulated brass pantograph arm
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Shadow pass
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(mainIK.ex, mainIK.ey);
+    ctx.lineTo(shard.x, shard.y);
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    // Brass arm pass
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(mainIK.ex, mainIK.ey);
+    ctx.lineTo(shard.x, shard.y);
+    ctx.strokeStyle = "#e5c37a";
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // Inner filigree line
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(mainIK.ex, mainIK.ey);
+    ctx.lineTo(shard.x, shard.y);
+    ctx.strokeStyle = "rgba(255, 245, 214, 0.7)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Center pivot joint
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#1f1d2c";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#f2d68d";
+    ctx.stroke();
+
+    // Elbow hinge joint
+    ctx.beginPath();
+    ctx.arc(mainIK.ex, mainIK.ey, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#2b2538";
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "#e5c37a";
+    ctx.stroke();
+
+    // Primary controllable symmetry-shard stylus head
+    ctx.save();
+    ctx.translate(shard.x, shard.y);
+    ctx.rotate(shard.angle);
+    drawShardShape(12, "#7ceeff", "#fff6d6", "rgba(124, 238, 255, 0.85)");
+    ctx.restore();
 
     ctx.restore();
   }
@@ -299,7 +463,7 @@
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
     drawAmbientShimmer();
-    drawSymmetryPreview();
+    drawPantograph();
   }
 
   function loop(now) {
@@ -322,6 +486,24 @@
 
   canvas.addEventListener("pointerleave", () => {
     state.pointer.active = false;
+  });
+
+  function setKeyState(code, isDown) {
+    if (code === "ArrowUp" || code === "KeyW") state.keys.up = isDown;
+    if (code === "ArrowDown" || code === "KeyS") state.keys.down = isDown;
+    if (code === "ArrowLeft" || code === "KeyA") state.keys.left = isDown;
+    if (code === "ArrowRight" || code === "KeyD") state.keys.right = isDown;
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      e.preventDefault();
+    }
+    setKeyState(e.code, true);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    setKeyState(e.code, false);
   });
 
   window.addEventListener("resize", resize);
