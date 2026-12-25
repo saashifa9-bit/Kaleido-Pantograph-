@@ -5,10 +5,19 @@
   const ctx = canvas.getContext("2d");
   const patternValueEl = document.getElementById("patternValue");
   const nextBlueprintBtn = document.getElementById("nextBlueprintBtn");
+  const scaleBtn = document.getElementById("scaleBtn");
+  const scaleValueEl = document.getElementById("scaleValue");
+  const clearBtn = document.getElementById("clearBtn");
 
   // Offscreen cache for the stained-glass rose window
   const bgCanvas = document.createElement("canvas");
   const bgCtx = bgCanvas.getContext("2d");
+
+  // Persistent offscreen layer for scaled pantograph wall drawings
+  const artCanvas = document.createElement("canvas");
+  const artCtx = artCanvas.getContext("2d");
+
+  const SCALE_OPTIONS = [1.5, 2.0, 2.5, 3.0];
 
   // Miniature blueprint patterns defined in normalized local wedge coordinates
   // r: fraction of rose window radius (0..1), t: angular offset across one wedge (-0.45..0.45)
@@ -108,7 +117,31 @@
       damping: 11,
     },
     blueprintIndex: 0,
+    scaleIndex: 1, // 2.0x default
+    isDrawing: false,
+    spaceDrawing: false,
+    lastScaledX: null,
+    lastScaledY: null,
   };
+
+  function getPantographScale() {
+    return SCALE_OPTIONS[state.scaleIndex];
+  }
+
+  function setScaleIndex(index) {
+    state.scaleIndex = (index + SCALE_OPTIONS.length) % SCALE_OPTIONS.length;
+    if (scaleValueEl) {
+      scaleValueEl.textContent = `${getPantographScale().toFixed(1)}×`;
+    }
+    state.lastScaledX = null;
+    state.lastScaledY = null;
+  }
+
+  function clearWallDrawing() {
+    artCtx.clearRect(0, 0, state.width, state.height);
+    state.lastScaledX = null;
+    state.lastScaledY = null;
+  }
 
   function getActiveBlueprint() {
     return BLUEPRINTS[state.blueprintIndex];
@@ -148,6 +181,10 @@
     bgCanvas.width = canvas.width;
     bgCanvas.height = canvas.height;
     bgCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+    artCanvas.width = canvas.width;
+    artCanvas.height = canvas.height;
+    artCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
     state.cx = state.width / 2;
     state.cy = state.height / 2;
@@ -377,6 +414,65 @@
     } else {
       shard.angle = Math.atan2(shard.y, shard.x);
     }
+
+    // Scale-driven pantograph copies miniature shard movement onto the larger wall layer
+    const activeDraw = state.isDrawing || state.spaceDrawing;
+    const scale = getPantographScale();
+    const scaledX = shard.x * scale;
+    const scaledY = shard.y * scale;
+    const wallR = Math.hypot(scaledX, scaledY);
+    const maxWallR = state.radius * 0.985;
+    const wallX = wallR > maxWallR ? (scaledX / wallR) * maxWallR : scaledX;
+    const wallY = wallR > maxWallR ? (scaledY / wallR) * maxWallR : scaledY;
+
+    if (activeDraw) {
+      if (state.lastScaledX !== null && state.lastScaledY !== null) {
+        const moveDist = Math.hypot(wallX - state.lastScaledX, wallY - state.lastScaledY);
+        if (moveDist > 0.6) {
+          drawScaledWallStroke(state.lastScaledX, state.lastScaledY, wallX, wallY);
+        }
+      }
+      state.lastScaledX = wallX;
+      state.lastScaledY = wallY;
+    } else {
+      state.lastScaledX = null;
+      state.lastScaledY = null;
+    }
+  }
+
+  function drawScaledWallStroke(x0, y0, x1, y1) {
+    const bp = getActiveBlueprint();
+    const step = (Math.PI * 2) / config.symmetry;
+
+    artCtx.save();
+    artCtx.translate(state.cx, state.cy);
+    artCtx.lineCap = "round";
+    artCtx.lineJoin = "round";
+
+    for (let i = 0; i < config.symmetry; i++) {
+      artCtx.save();
+      artCtx.rotate(i * step);
+
+      // Outer stained-glass glow stroke
+      artCtx.beginPath();
+      artCtx.moveTo(x0, y0);
+      artCtx.lineTo(x1, y1);
+      artCtx.strokeStyle = `${bp.color}55`;
+      artCtx.lineWidth = 7;
+      artCtx.stroke();
+
+      // Crisp inner filament stroke
+      artCtx.beginPath();
+      artCtx.moveTo(x0, y0);
+      artCtx.lineTo(x1, y1);
+      artCtx.strokeStyle = "#fff6de";
+      artCtx.lineWidth = 2;
+      artCtx.stroke();
+
+      artCtx.restore();
+    }
+
+    artCtx.restore();
   }
 
   function drawAmbientShimmer() {
@@ -534,6 +630,38 @@
     drawShardShape(12, "#7ceeff", "#fff6d6", "rgba(124, 238, 255, 0.85)");
     ctx.restore();
 
+    // Scale-driven outer wall stylus preview linked to the miniature shard
+    const scale = getPantographScale();
+    let wallX = shard.x * scale;
+    let wallY = shard.y * scale;
+    const wallR = Math.hypot(wallX, wallY);
+    const maxWallR = state.radius * 0.985;
+    if (wallR > maxWallR) {
+      wallX = (wallX / wallR) * maxWallR;
+      wallY = (wallY / wallR) * maxWallR;
+    }
+
+    // Dashed amplification link showing miniature -> wall projection
+    ctx.save();
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(shard.x, shard.y);
+    ctx.lineTo(wallX, wallY);
+    ctx.strokeStyle = "rgba(255, 214, 128, 0.55)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+
+    // Scaled outer wall pen tip
+    const activeDraw = state.isDrawing || state.spaceDrawing;
+    ctx.beginPath();
+    ctx.arc(wallX, wallY, activeDraw ? 7 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = activeDraw ? "#fff6d6" : "rgba(255, 214, 128, 0.35)";
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = activeDraw ? getActiveBlueprint().color : "#f2d68d";
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -672,6 +800,7 @@
     ctx.clearRect(0, 0, state.width, state.height);
     ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
     drawAmbientShimmer();
+    ctx.drawImage(artCanvas, 0, 0, state.width, state.height);
     drawBlueprints();
     drawPantograph();
   }
@@ -694,6 +823,18 @@
     state.pointer.active = true;
   });
 
+  canvas.addEventListener("pointerdown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    state.pointer.x = e.clientX - rect.left;
+    state.pointer.y = e.clientY - rect.top;
+    state.pointer.active = true;
+    state.isDrawing = true;
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.isDrawing = false;
+  });
+
   canvas.addEventListener("pointerleave", () => {
     state.pointer.active = false;
   });
@@ -706,10 +847,18 @@
   }
 
   window.addEventListener("keydown", (e) => {
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
     }
-    if (e.code === "KeyB") {
+    if (e.code === "Space") {
+      state.spaceDrawing = true;
+    } else if (e.code === "KeyC") {
+      clearWallDrawing();
+    } else if (e.code === "BracketLeft") {
+      setScaleIndex(state.scaleIndex - 1);
+    } else if (e.code === "BracketRight") {
+      setScaleIndex(state.scaleIndex + 1);
+    } else if (e.code === "KeyB") {
       setBlueprint(state.blueprintIndex + 1);
     } else if (e.code === "Digit1") {
       setBlueprint(0);
@@ -729,7 +878,20 @@
     });
   }
 
+  if (scaleBtn) {
+    scaleBtn.addEventListener("click", () => {
+      setScaleIndex(state.scaleIndex + 1);
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", clearWallDrawing);
+  }
+
   window.addEventListener("keyup", (e) => {
+    if (e.code === "Space") {
+      state.spaceDrawing = false;
+    }
     setKeyState(e.code, false);
   });
 
