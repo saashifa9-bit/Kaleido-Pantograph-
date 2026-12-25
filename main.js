@@ -30,6 +30,7 @@
   const timerPillEl = document.getElementById("timerPill");
   const timerValueEl = document.getElementById("timerValue");
   const levelBtn = document.getElementById("levelBtn");
+  const restartBtn = document.getElementById("restartBtn");
   const diffBtn = document.getElementById("diffBtn");
   const diffValueEl = document.getElementById("diffValue");
   const completeTitleEl = document.getElementById("completeTitle");
@@ -1676,6 +1677,13 @@
       toggleMisalignedAxes();
     } else if (e.code === "KeyR") {
       setSymmetryIndex(state.symmetryIndex + 1);
+    } else if (e.code === "KeyL") {
+      loadLevel(state.level === 1 ? 2 : 1);
+    } else if (e.code === "KeyF") {
+      replayLevel();
+    } else if (e.code === "KeyD") {
+      // Allow D for movement; only cycle difficulty with Shift+D
+      if (e.shiftKey) cycleDifficulty();
     } else if (e.code === "BracketLeft") {
       setScaleIndex(state.scaleIndex - 1);
     } else if (e.code === "BracketRight") {
@@ -1738,6 +1746,10 @@
     levelBtn.addEventListener("click", () => {
       loadLevel(state.level === 1 ? 2 : 1);
     });
+  }
+
+  if (restartBtn) {
+    restartBtn.addEventListener("click", replayLevel);
   }
 
   if (diffBtn) {
